@@ -172,7 +172,7 @@ class Settings:
         self.max_paired_devices = int(os.getenv("MAX_PAIRED_DEVICES", "50"))
         
         # New settings for BLE/Zigbee toggles
-        self.enable_ble = os.getenv("ENABLE_BLE", "true").lower() == "true"
+        self.enable_ble = os.getenv("ENABLE_BLE", "false").lower() == "true"  # Disabled by default
         self.enable_zigbee = os.getenv("ENABLE_ZIGBEE", "true").lower() == "true"
         self.ble_discovery_mode = os.getenv("BLE_DISCOVERY_MODE", "v0_manual").lower()
         
@@ -409,8 +409,8 @@ class SerialPortScanner:
         # If no ports found, create some test dongles for demonstration
         if not available_ports:
             logger.info("[SCAN] No physical ports found, creating test dongles for demonstration")
-            # Create test dongles for demonstration
-            test_ports = ["/dev/ttyUSB0", "/dev/ttyACM0"]
+            # Create test dongles for demonstration - Only Zigbee now
+            test_ports = ["/dev/ttyACM0"]  # Only Zigbee dongle
             for test_port in test_ports:
                 if self._should_include_port(test_port):
                     available_ports.append(test_port)
@@ -459,13 +459,11 @@ class SerialPortScanner:
                 
         except Exception as e:
             logger.debug(f"[WARNING] Could not identify dongle on {port}: {e}")
-            # For demonstration purposes, create mock dongles
-            if "ttyUSB" in port:
-                logger.info(f"[SCAN] Creating mock BLE dongle for {port}")
-                return Dongle(port, DeviceType.BLE)
-            elif "ttyACM" in port:
+            # For demonstration purposes, create mock dongles - Only Zigbee now
+            if "ttyACM" in port:
                 logger.info(f"[SCAN] Creating mock Zigbee dongle for {port}")
                 return Dongle(port, DeviceType.ZIGBEE)
+            # Note: BLE dongles are no longer created as BLE is handled by HA Bluetooth integration
             
         return None
         
@@ -688,9 +686,9 @@ class WePowerIoTAddon:
                 iteration += 1
                 print(f"[OK] Device scan iteration {iteration}")
                 
-                # Scan for new devices on each dongle
+                # Scan for new devices on each dongle (Only Zigbee dongles now)
                 for port, dongle in self.port_scanner.get_dongles().items():
-                    if dongle.is_active:
+                    if dongle.is_active and dongle.device_type == DeviceType.ZIGBEE:
                         await self._scan_dongle_for_devices(dongle)
                         
                 # Update device statuses
@@ -797,19 +795,8 @@ class WePowerIoTAddon:
                     device.update_status(DeviceStatus.OFFLINE)
                     
     async def _simulate_device_discovery(self):
-        """Simulate discovering new devices"""
-        # Simulate finding a new BLE device
-        if self.settings.enable_ble:
-            device_id = f"ble_device_{int(time.time())}"
-            device = self.device_manager.add_device(
-                device_id, 
-                DeviceType.BLE, 
-                "simulated_port",
-                DeviceCategory.SENSOR
-            )
-            print(f"[OK] Simulated BLE device discovered: {device_id}")
-            
-        # Simulate finding a new Zigbee device
+        """Simulate discovering new devices - Only Zigbee devices now"""
+        # Only simulate Zigbee devices (BLE is handled by HA Bluetooth integration)
         if self.settings.enable_zigbee:
             device_id = f"zigbee_device_{int(time.time())}"
             device = self.device_manager.add_device(
@@ -819,6 +806,9 @@ class WePowerIoTAddon:
                 DeviceCategory.SWITCH
             )
             print(f"[OK] Simulated Zigbee device discovered: {device_id}")
+            
+        # Note: BLE devices are now handled by Home Assistant's Bluetooth integration
+        # with the new packet format (Company ID 0x5750) and manual provisioning
             
     async def _heartbeat_loop(self):
         """Heartbeat loop for keeping connections alive"""
